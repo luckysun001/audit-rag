@@ -235,6 +235,67 @@ class VectorStoreService:
         scored.sort(key=lambda x: x[1], reverse=True)
         return [doc for doc, score in scored[:top_k]]
 
+    def hybrid_search(
+        self,
+        query: str,
+        collection_name: str = "default",
+        top_k: Optional[int] = None,
+        embed_fn: Optional[Any] = None,
+        rerank_fn: Optional[Any] = None,
+    ) -> List[Any]:
+        """混合检索（BM25 + 向量 + RRF 融合 + 可选 rerank）。
+
+        与 ``similarity_search`` 并行存在、互不影响。先从当前存储取回候选文档，
+        再用 BM25/向量两路排序经 RRF 融合。向量端默认复用本服务的 EmbeddingService，
+        也可通过 ``embed_fn`` 注入自定义嵌入函数；``rerank_fn(query, doc) -> float``
+        可接入 CrossEncoder / LLM 打分。
+
+        Returns:
+            按融合分降序的 Document 列表（与 ``similarity_search`` 返回类型一致）。
+        """
+        from bank_audit_rag.core.hybrid_retrieval import hybrid_search
+
+        top_k = top_k or self.settings.retrieval_top_k
+
+        # 取回候选集：内存存储直接取；Chroma 用较宽的 top_k 召回后重排
+        if self._store_type == "chroma":
+            try:
+                from langchain_community.vectorstores import Chroma
+
+                store = Chroma(
+                    collection_name=collection_name,
+                    embedding_function=self._embedding._model or self._embedding,
+                    persist_directory=self.settings.vector_store_path,
+                )
+                candidates = [
+                    doc for doc, _ in store.similarity_search_with_score(query, k=top_k * 4)
+                ]
+            except Exception as e:
+                logger.warning(f"Chroma hybrid candidate fetch failed, using memory: {e}")
+                candidates = (
+                    self._memory_store.get(collection_name, [])
+                    if hasattr(self, "_memory_store")
+                    else []
+                )
+        else:
+            candidates = (
+                self._memory_store.get(collection_name, [])
+                if hasattr(self, "_memory_store")
+                else []
+            )
+
+        if embed_fn is None:
+            embed_fn = lambda text: self._embedding.embed_text(text)  # noqa: E731
+
+        results = hybrid_search(
+            query=query,
+            documents=candidates,
+            embed_fn=embed_fn,
+            top_k=top_k,
+            rerank_fn=rerank_fn,
+        )
+        return [doc for doc, _ in results]
+
     def get_collection_stats(self, collection_name: str = "default") -> Dict[str, Any]:
         """获取集合统计信息"""
         if self._store_type == "memory" and hasattr(self, "_memory_store"):

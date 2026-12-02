@@ -88,9 +88,31 @@ report = run_evaluation(query_fn=engine.query)
 
 ---
 
+## 混合检索与重排序
+
+在原有向量检索之外，新增零依赖的混合检索（BM25 + 向量 + RRF 融合 + 可选 rerank），与 `similarity_search` 并存、互不影响：
+
+```python
+from bank_audit_rag import VectorStoreService
+
+store = VectorStoreService()
+store.add_documents(docs, collection_name="audit")
+
+# 混合检索（默认复用 EmbeddingService 做向量端）
+results = store.hybrid_search("贷款三查", collection_name="audit", top_k=5)
+
+# 自定义 rerank（可接 CrossEncoder / LLM 打分）
+results = store.hybrid_search(
+    "贷款三查", collection_name="audit", rerank_fn=lambda q, doc: score(doc, q)
+)
+```
+
+底层构件 `BM25Index` / `rrf_fuse` / `hybrid_search` 也可单独使用；向量端失败时自动降级为纯 BM25，不影响可用性。
+
+---
+
 ## 未实现（TODO）
 
-- 混合检索（BM25 + 向量）与相关性重排（rerank）
 - OCR：扫描件 / 图片型 PDF 的文字识别
 - 知识库增量更新：文档删除后向量库中对应向量的清理与索引重建
 - API 层扩充：认证鉴权、限流中间件（审计业务端点已在 `api/__init__.py` 实现，但缺少鉴权与限流）
