@@ -42,8 +42,13 @@ from bank_audit_rag.core.risk_management import (
     RiskManagementService,
 )
 from bank_audit_rag.core.vector_store import EmbeddingService, RAGResult, VectorStoreService
+from bank_audit_rag.eval import EvalCase, EvalReport, run_evaluation
 
 __all__ = [
+    # Eval
+    "EvalCase",
+    "EvalReport",
+    "run_evaluation",
     # Config
     "Settings",
     "get_settings",

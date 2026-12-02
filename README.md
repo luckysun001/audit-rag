@@ -54,6 +54,40 @@
 - **结构化日志**（`utils/logger.py`）：`StructuredFormatter`、`Timer`、`LoggingContext`、`RequestLogger`
 - **FastAPI 入口**（`api/__init__.py`）：应用工厂 + CORS + `/health` + 信贷/合规/风险/报告/查询等审计业务端点，依赖缺失时优雅降级为 mock 模式
 
+## RAG 评估（离线，无需 API Key）
+
+内置零外部依赖的评估模块（`bank_audit_rag/eval/`），用启发式词重叠指标快速建立回归基线，适合在 CI / 无 Key 环境跑：
+
+- `answer_relevance`：问题与回答的相关性
+- `faithfulness`：回答能否被检索上下文支撑（越低越可能是编造）
+- `context_recall` / `recall_at_k`：标准答案关键信息是否出现在上下文中
+- `context_precision`：检索来源中与问题相关的比例
+
+```bash
+# 用内置银行审计样本跑评估
+python examples/03_rag_evaluation_demo.py
+
+# 用自定义样本（JSON: [{"id","question","ground_truth","sources"}]）
+python examples/03_rag_evaluation_demo.py --samples my_samples.json
+```
+
+代码中也可直接调用：
+
+```python
+from bank_audit_rag import run_evaluation
+
+report = run_evaluation()          # 内置样本
+print(report.metrics)              # 各指标均值
+print(report.to_json())            # 完整报告（含逐条明细）
+
+# 端到端：注入查询函数（可接 RAGQueryEngine.query 或 mock 引擎）
+report = run_evaluation(query_fn=engine.query)
+```
+
+> 说明：这些指标是轻量近似（中文字符 bigram 词重叠），用于回归检测；生产环境建议再用 RAGAS 等做 LLM 精评。
+
+---
+
 ## 未实现（TODO）
 
 - 混合检索（BM25 + 向量）与相关性重排（rerank）
