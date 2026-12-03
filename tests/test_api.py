@@ -74,3 +74,40 @@ def test_report_generate_endpoint():
     body = resp.json()
     assert body["project_name"] == "专项审计X"
     assert body["report_id"].startswith("RPT-")
+
+
+def test_main_entrypoint_is_the_same_app():
+    """Dockerfile / start.sh 的启动目标是 api.main:app，必须与测试的应用同一对象。
+
+    历史缺陷：api/main.py 曾自行重建一个只有 /health 与 /stats 的精简应用，
+    导致测试全绿而容器内业务路由全部 404。
+    """
+    from bank_audit_rag.api.main import app as entrypoint_app
+
+    assert entrypoint_app is app
+
+
+def test_entrypoint_exposes_business_routes():
+    """锁死启动入口的路由集合，防止再次退化成只有健康检查的精简版。"""
+    from bank_audit_rag.api.main import app as entrypoint_app
+
+    paths = {route.path for route in entrypoint_app.routes}
+    required = {
+        "/health",
+        "/api/v1/stats",
+        "/api/v1/query",
+        "/api/v1/credit/loan-review",
+        "/api/v1/compliance/aml",
+        "/api/v1/report/generate",
+    }
+    missing = required - paths
+    assert not missing, f"启动入口缺少路由: {sorted(missing)}"
+
+
+def test_stats_endpoint():
+    with TestClient(app) as client:
+        resp = client.get("/api/v1/stats")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "vector_store_type" in body
+    assert "llm_provider" in body

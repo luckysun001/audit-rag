@@ -120,7 +120,7 @@ results = store.hybrid_search(
 - 审计规则库：监管规则 YAML（条款、阈值、处罚依据）
 - 其他向量库后端（Milvus 等，`settings` 已预留 host/port 但未接线）
 - 前端界面：Streamlit 审计工作台
-- 测试覆盖：已补齐 `tests/` 下 settings / logger / vector_store / rag_engine / audit_prompts / 四大审计服务 / API 共 12 个测试模块，RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试
+- 测试覆盖：`tests/` 下 13 个测试模块、82 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试
 
 ---
 
@@ -234,7 +234,7 @@ python examples/01_credit_audit_demo.py
 
 ## 🧪 测试与持续集成 (CI)
 
-仓库已补齐 `tests/` 下的 12 个测试模块（settings / logger / vector_store / rag_engine / audit_prompts / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试。
+仓库已补齐 `tests/` 下的 13 个测试模块、共 82 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试，整体行覆盖率约 86%。
 
 所有改动都经过 GitHub Actions 自动验证（`.github/workflows/ci.yml`）：
 

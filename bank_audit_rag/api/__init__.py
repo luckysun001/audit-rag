@@ -230,6 +230,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             services=services,
         )
 
+    # 系统统计（对外暴露引擎当前配置，排障时用于确认是否处于 mock 模式）
+    @app.get("/api/v1/stats", tags=["System"])
+    async def get_stats() -> Dict[str, Any]:
+        """系统统计信息"""
+        from bank_audit_rag.core.rag_engine import RAGQueryEngine
+
+        return RAGQueryEngine().get_stats()
+
     # ========================================================================
     # 信贷审计接口
     # ========================================================================
@@ -500,7 +508,9 @@ if __name__ == "__main__":
 
     settings = get_settings()
     uvicorn.run(
-        "bank_audit_rag.api.main:app",
+        # 指向本模块的 app，而不是 api.main —— 后者只是转出口，
+        # 早期版本在此处写 "api.main:app" 时，两者内容并不一致
+        "bank_audit_rag.api:app",
         host=settings.api_host,
         port=settings.api_port,
         workers=settings.api_workers,
