@@ -31,7 +31,7 @@
 
 ### 文档处理（`core/document_processor.py`）
 
-- **多格式加载**：纯文本与 JSON 直接读取，PDF 走 `PyPDFLoader`，`.doc/.docx` 走 `Docx2txtLoader`；
+- **多格式加载**：纯文本与 JSON 直接读取，PDF 走 `PyPDFLoader`（依赖 `pypdf`），`.doc/.docx` 走 `Docx2txtLoader`（依赖 `docx2txt`，并非 `python-docx`）；
   无 `langchain_community` 时回退为文本读取
 - **中文友好分块**：`RecursiveCharacterTextSplitter`，分隔符覆盖中英文句读；
   依赖缺失时有等价的简易切分回退（默认 chunk 1000 / overlap 200）
@@ -120,7 +120,7 @@ results = store.hybrid_search(
 - 审计规则库：监管规则 YAML（条款、阈值、处罚依据）
 - 其他向量库后端（Milvus 等，`settings` 已预留 host/port 但未接线）
 - 前端界面：Streamlit 审计工作台
-- 测试覆盖：`tests/` 下 13 个测试模块、82 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试
+- 测试覆盖：`tests/` 下 15 个测试模块、101 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试
 
 ---
 
@@ -234,7 +234,7 @@ python examples/01_credit_audit_demo.py
 
 ## 🧪 测试与持续集成 (CI)
 
-仓库已补齐 `tests/` 下的 13 个测试模块、共 82 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试，整体行覆盖率约 86%。
+仓库已补齐 `tests/` 下的 15 个测试模块、共 101 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试，整体行覆盖率约 87%。
 
 所有改动都经过 GitHub Actions 自动验证（`.github/workflows/ci.yml`）：
 

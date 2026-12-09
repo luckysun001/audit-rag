@@ -109,8 +109,7 @@ class DocumentProcessor:
         mime_type = self.detect_mime_type(file_path)
 
         if mime_type.startswith("text/") or mime_type == "application/json":
-            encoding = "utf-8" if mime_type != "application/json" else "utf-8"
-            with open(file_path, "r", encoding=encoding) as f:
+            with open(file_path, "r", encoding="utf-8") as f:
                 return f.read()
 
         # 对于其他格式，尝试用 langchain 加载器

@@ -2,13 +2,7 @@
 
 import json
 
-from bank_audit_rag.eval import (
-    DEFAULT_SAMPLES,
-    EvalCase,
-    EvalReport,
-    load_samples,
-    run_evaluation,
-)
+from bank_audit_rag.eval import DEFAULT_SAMPLES, EvalCase, EvalReport, load_samples, run_evaluation
 
 
 class TestEvalCase:
