@@ -88,20 +88,31 @@ def test_main_entrypoint_is_the_same_app():
 
 
 def test_entrypoint_exposes_business_routes():
-    """锁死启动入口的路由集合，防止再次退化成只有健康检查的精简版。"""
+    """锁死启动入口的路由集合，防止再次退化成只有健康检查的精简版。
+
+    FastAPI 0.138 起 ``include_router`` 只生成 ``_IncludedRouter`` 占位符，
+    真实路由要到构建中间件栈时才展开，因此不能遍历 ``app.routes`` 取
+    ``.path``（占位符没有该属性）。改用 ``openapi()["paths"]`` 这一公共接口。
+    """
     from bank_audit_rag.api.main import app as entrypoint_app
 
-    paths = {route.path for route in entrypoint_app.routes}
-    required = {
+    paths = set(entrypoint_app.openapi()["paths"])
+    expected = {
         "/health",
         "/api/v1/stats",
         "/api/v1/query",
+        "/api/v1/documents/upload",
         "/api/v1/credit/loan-review",
+        "/api/v1/credit/contract-compliance",
+        "/api/v1/compliance/regulatory",
         "/api/v1/compliance/aml",
+        "/api/v1/risk/credit-assessment",
         "/api/v1/report/generate",
+        "/api/v1/report/export-markdown",
     }
-    missing = required - paths
-    assert not missing, f"启动入口缺少路由: {sorted(missing)}"
+    assert (
+        paths == expected
+    ), f"路由集合与预期不一致: 缺 {sorted(expected - paths)} 多 {sorted(paths - expected)}"
 
 
 def test_stats_endpoint():

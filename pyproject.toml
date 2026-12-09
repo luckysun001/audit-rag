@@ -137,4 +137,6 @@ ignore = ["F403"]
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
 # FastAPI 的依赖注入必须在默认参数里调用 Depends/File，B008 在此不适用
+# （路由已按业务域拆到 api/routes/，故该目录同样豁免）
 "bank_audit_rag/api/__init__.py" = ["B008"]
+"bank_audit_rag/api/routes/*.py" = ["B008"]
