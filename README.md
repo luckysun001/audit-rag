@@ -59,6 +59,8 @@
   `POST /api/v1/documents/upload` 走「落盘 → 解析分块 → 写入向量库」；
   两者共用 lifespan 注入的同一个 `RAGQueryEngine` / `VectorStoreService` 实例。
   响应里的 `mock_mode` 标明结果是否来自降级模式——mock 回答不是审计结论
+- **启动预热**：lifespan 里预热分块器依赖（`langchain_text_splitters` 首次 import
+  实测约 20 秒），代价是启动慢一点，换来第一个上传请求不再卡住
 
 ## RAG 评估（离线，无需 API Key）
 

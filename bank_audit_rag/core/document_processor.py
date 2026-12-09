@@ -58,6 +58,18 @@ class DocumentProcessor:
             extra={"chunk_size": self.chunk_size, "chunk_overlap": self.chunk_overlap},
         )
 
+    def warmup(self) -> None:
+        """预热分块器依赖，避开第一个请求承担 import 成本。
+
+        ``langchain_text_splitters`` 首次 import 实测约 20 秒（会连带拉起
+        langchain_core 的大量子模块）。这段成本若落在第一个上传请求上，
+        表现为"上传卡死"，且很容易踩到网关超时。
+        """
+        try:
+            from langchain_text_splitters import RecursiveCharacterTextSplitter  # noqa: F401
+        except ImportError:
+            logger.warning("langchain_text_splitters not available; 分块将退化为按词切分")
+
     def validate_file(self, file_path: Path) -> Tuple[bool, str]:
         """
         验证文件是否有效

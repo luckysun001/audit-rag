@@ -24,6 +24,16 @@ def document_processor():
     return DocumentProcessor()
 
 
+def test_warmup_is_safe_and_repeatable(document_processor):
+    """预热只做一次 import，不能有副作用，也不能因为重复调用出错。
+
+    lifespan 里调用它，把 langchain_text_splitters 约 20 秒的首次 import
+    从第一个上传请求挪到启动阶段。
+    """
+    document_processor.warmup()
+    document_processor.warmup()
+
+
 @pytest.fixture
 def temp_text_file():
     """创建临时文本文件"""

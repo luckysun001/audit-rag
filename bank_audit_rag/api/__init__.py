@@ -89,6 +89,15 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             settings=settings,
         )
 
+        # 预热：分块器的 langchain_text_splitters 首次 import 实测约 20 秒。
+        # 放在启动阶段付，否则第一个上传请求会卡这么久（日志看着像挂死）。
+        warmup_started = time.perf_counter()
+        app.state.document_processor.warmup()
+        logger.info(
+            "services_warmed_up",
+            extra={"duration_ms": round((time.perf_counter() - warmup_started) * 1000, 2)},
+        )
+
         # 初始化审计专用服务
         app.state.credit_audit_service = CreditAuditService(app.state.rag_engine)
         app.state.compliance_audit_service = ComplianceAuditService(app.state.rag_engine)
