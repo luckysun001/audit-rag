@@ -6,7 +6,7 @@ FastAPI 应用入口 - 银行审计版
 import time
 import uuid
 from contextlib import asynccontextmanager
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,7 +29,7 @@ from bank_audit_rag.core.risk_management import CreditRiskAssessmentResult, Risk
 from bank_audit_rag.utils.logger import RequestLogger, get_logger, root_logger
 
 logger = get_logger(__name__)
-request_logger = RequestLogger(root_logger)
+request_logger = RequestLogger(str(root_logger.name))
 
 
 # Pydantic 模型
@@ -197,16 +197,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     # 依赖注入
     def get_credit_audit_service() -> CreditAuditService:
-        return app.state.credit_audit_service
+        return cast(CreditAuditService, app.state.credit_audit_service)
 
     def get_compliance_audit_service() -> ComplianceAuditService:
-        return app.state.compliance_audit_service
+        return cast(ComplianceAuditService, app.state.compliance_audit_service)
 
     def get_risk_management_service() -> RiskManagementService:
-        return app.state.risk_management_service
+        return cast(RiskManagementService, app.state.risk_management_service)
 
     def get_audit_report_service() -> AuditReportService:
-        return app.state.audit_report_service
+        return cast(AuditReportService, app.state.audit_report_service)
 
     # 健康检查
     @app.get("/health", response_model=HealthResponse, tags=["System"])

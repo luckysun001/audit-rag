@@ -338,7 +338,7 @@ class ComplianceAuditService:
                 policies.append(
                     {
                         "name": keyword,
-                        "applicable": True,
+                        "applicable": "true",
                     }
                 )
 

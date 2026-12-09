@@ -28,7 +28,7 @@ class RAGQueryEngine:
     ):
         self.settings = settings or get_settings()
         self.vector_store = vector_store or VectorStoreService(self.settings)
-        self._llm = None
+        self._llm: Any = None
         self._initialize_llm()
 
     def _initialize_llm(self) -> None:
@@ -41,8 +41,8 @@ class RAGQueryEngine:
 
                 self._llm = ChatOpenAI(
                     model=self.settings.llm_model,
-                    openai_api_key=self.settings.llm_api_key,
-                    openai_api_base=self.settings.llm_base_url or None,
+                    openai_api_key=self.settings.llm_api_key,  # type: ignore[call-arg]
+                    openai_api_base=self.settings.llm_base_url or None,  # type: ignore[call-arg]
                     temperature=self.settings.llm_temperature,
                     max_tokens=self.settings.llm_max_tokens,
                 )
@@ -196,7 +196,7 @@ class RAGQueryEngine:
                 messages = default_prompt.format_messages(context=context, question=question)
 
             response = self._llm.invoke(messages)
-            return response.content if hasattr(response, "content") else str(response)
+            return str(response.content) if hasattr(response, "content") else str(response)
 
         except Exception as e:
             logger.warning(f"LLM generation failed, using mock: {e}")

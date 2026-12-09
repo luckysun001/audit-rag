@@ -368,7 +368,7 @@ class RiskManagementService:
             threshold_score=threshold_score,
         )
 
-        alerts = []
+        alerts: List[RiskAlert] = []
 
         # 这里可以添加实际的预警生成逻辑
         # 例如：扫描所有客户风险评估结果，识别低于阈值的客户

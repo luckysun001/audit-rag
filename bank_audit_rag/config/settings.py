@@ -60,11 +60,14 @@ class Settings:
     llm_provider: str = "openai"
     llm_model: str = field(default_factory=lambda: os.getenv("ATRAG_LLM_MODEL", "gpt-4"))
     llm_api_key: str = field(
-        default_factory=lambda: os.getenv("ATRAG_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY", "")
+        default_factory=lambda: os.getenv("ATRAG_OPENAI_API_KEY")
+        or os.getenv("OPENAI_API_KEY")
+        or ""
     )
     llm_base_url: str = field(
         default_factory=lambda: os.getenv("ATRAG_OPENAI_BASE_URL")
-        or os.getenv("OPENAI_BASE_URL", "")
+        or os.getenv("OPENAI_BASE_URL")
+        or ""
     )
     llm_temperature: float = field(default_factory=lambda: _env_float("ATRAG_LLM_TEMPERATURE", 0.3))
     llm_max_tokens: int = field(default_factory=lambda: _env_int("ATRAG_LLM_MAX_TOKENS", 4096))
@@ -75,11 +78,14 @@ class Settings:
         default_factory=lambda: os.getenv("ATRAG_EMBEDDING_MODEL", "text-embedding-ada-002")
     )
     embedding_api_key: str = field(
-        default_factory=lambda: os.getenv("ATRAG_OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY", "")
+        default_factory=lambda: os.getenv("ATRAG_OPENAI_API_KEY")
+        or os.getenv("OPENAI_API_KEY")
+        or ""
     )
     embedding_base_url: str = field(
         default_factory=lambda: os.getenv("ATRAG_OPENAI_BASE_URL")
-        or os.getenv("OPENAI_BASE_URL", "")
+        or os.getenv("OPENAI_BASE_URL")
+        or ""
     )
 
     # 向量存储配置

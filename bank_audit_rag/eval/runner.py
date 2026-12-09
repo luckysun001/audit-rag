@@ -120,7 +120,10 @@ def run_evaluation(
     Returns:
         ``EvalReport``，含各指标均值与逐条明细。
     """
-    cases = list(samples) if samples is not None else load_samples(sample_path)
+    # DEFAULT_SAMPLES 是公开导出的 dict 列表，允许直接作为 samples 传入，
+    # 与 load_samples() 返回的 EvalCase 列表统一处理。
+    raw_cases = list(samples) if samples is not None else load_samples(sample_path)
+    cases = [EvalCase.from_dict(s) if isinstance(s, dict) else s for s in raw_cases]
     metric_names = ("answer_relevance", "faithfulness", "context_recall", "context_precision")
     totals = {name: 0.0 for name in metric_names}
     per_case: List[Dict[str, Any]] = []

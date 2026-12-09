@@ -231,7 +231,7 @@ class AuditReportService:
         """将报告内容按章节分割"""
         sections = {}
         current_section = "前言"
-        current_content = []
+        current_content: List[str] = []
 
         lines = content.split("\n")
 

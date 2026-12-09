@@ -117,6 +117,7 @@ class DocumentProcessor:
         try:
             from langchain_community.document_loaders import Docx2txtLoader, PyPDFLoader, TextLoader
 
+            loader: Any
             ext = file_path.suffix.lower()
             if ext == ".pdf":
                 loader = PyPDFLoader(str(file_path))

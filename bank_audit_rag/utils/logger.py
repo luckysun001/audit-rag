@@ -5,7 +5,7 @@
 
 import logging
 import time
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 # ============================================================================
 # 根日志配置
@@ -158,9 +158,9 @@ logging.setLoggerClass(StructuredLogger)
 root_logger = logging.getLogger("bank_audit_rag")
 
 
-def get_logger(name: str = "bank_audit_rag") -> logging.Logger:
-    """获取日志器实例"""
-    return logging.getLogger(name)
+def get_logger(name: str = "bank_audit_rag") -> "StructuredLogger":
+    """获取日志器实例（返回支持结构化 kwargs 的子类）"""
+    return cast("StructuredLogger", logging.getLogger(name))
 
 
 # ============================================================================
@@ -182,7 +182,8 @@ class Timer:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        self.elapsed = time.perf_counter() - self.start_time
+        start = self.start_time if self.start_time is not None else time.perf_counter()
+        self.elapsed = time.perf_counter() - start
         if self.name:
             self.logger.info(f"{self.name} completed in {self.elapsed:.3f}s")
 

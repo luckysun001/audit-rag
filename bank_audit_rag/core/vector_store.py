@@ -5,7 +5,7 @@
 
 import functools
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 from bank_audit_rag.config.settings import Settings, get_settings
 from bank_audit_rag.utils.logger import get_logger
@@ -33,11 +33,11 @@ class EmbeddingService:
 
     def __init__(self, settings: Optional[Settings] = None):
         self.settings = settings or get_settings()
-        self._model = None
+        self._model: Any = None
         self._embed_texts_cache: Dict[tuple, List[List[float]]] = {}
         # 每个实例独立缓存。把 lru_cache 直接装饰在实例方法上会让类级缓存
         # 持有 self，实例永远无法回收（ruff B019）。
-        self.embed_text = functools.lru_cache(maxsize=4096)(self.embed_text)
+        self.embed_text = functools.lru_cache(maxsize=4096)(self.embed_text)  # type: ignore[method-assign]
         self._initialize_model()
 
     def _initialize_model(self) -> None:
@@ -50,8 +50,8 @@ class EmbeddingService:
 
                 self._model = OpenAIEmbeddings(
                     model=self.settings.embedding_model,
-                    openai_api_key=self.settings.embedding_api_key,
-                    openai_api_base=self.settings.embedding_base_url or None,
+                    openai_api_key=self.settings.embedding_api_key,  # type: ignore[call-arg]
+                    openai_api_base=self.settings.embedding_base_url or None,  # type: ignore[call-arg]
                 )
                 logger.info(
                     "embedding_model_initialized",
@@ -71,7 +71,7 @@ class EmbeddingService:
         """生成文本的 Embedding 向量（结果按文本缓存，避免重复计算/重复调用 API）"""
         if self._model is not None:
             try:
-                return self._model.embed_query(text)
+                return cast(List[float], self._model.embed_query(text))
             except Exception as e:
                 logger.warning(f"Embedding failed, using mock: {e}")
 
@@ -95,7 +95,7 @@ class EmbeddingService:
 
         if len(self._embed_texts_cache) < 1024:
             self._embed_texts_cache[cache_key] = result
-        return result
+        return cast(List[List[float]], result)
 
     def _mock_embed(self, text: str) -> List[float]:
         """Mock embedding for fallback mode (deterministic 128-dim)."""
@@ -120,7 +120,7 @@ class VectorStoreService:
 
     def __init__(self, settings: Optional[Settings] = None):
         self.settings = settings or get_settings()
-        self._store = None
+        self._store: Any = None
         self._embedding = EmbeddingService(self.settings)
         self._initialize_store()
 
@@ -145,7 +145,7 @@ class VectorStoreService:
                 logger.info("vector_store_initialized", extra={"type": "memory"})
         except ImportError:
             self._store_type = "memory"
-            self._memory_store: Dict[str, List[Any]] = {}
+            self._memory_store = {}
             logger.warning("chromadb not available, using in-memory store")
 
     def add_documents(
@@ -171,7 +171,7 @@ class VectorStoreService:
 
                 Chroma.from_documents(
                     documents=documents,
-                    embedding=self._embedding._model or self._embedding,
+                    embedding=cast(Any, self._embedding._model or self._embedding),
                     collection_name=collection_name,
                     persist_directory=self.settings.vector_store_path,
                 )
@@ -216,7 +216,7 @@ class VectorStoreService:
 
                 store = Chroma(
                     collection_name=collection_name,
-                    embedding_function=self._embedding._model or self._embedding,
+                    embedding_function=cast(Any, self._embedding._model or self._embedding),
                     persist_directory=self.settings.vector_store_path,
                 )
                 results = store.similarity_search_with_score(query, k=top_k)
@@ -266,7 +266,7 @@ class VectorStoreService:
 
                 store = Chroma(
                     collection_name=collection_name,
-                    embedding_function=self._embedding._model or self._embedding,
+                    embedding_function=cast(Any, self._embedding._model or self._embedding),
                     persist_directory=self.settings.vector_store_path,
                 )
                 candidates = [
