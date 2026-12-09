@@ -1,10 +1,11 @@
-"""混合检索：BM25 + 向量检索 + RRF 融合 + 可选重排序（零外部依赖）。
+"""混合检索：BM25 + 向量检索 + RRF 融合 + 重排序（零外部依赖）。
 
 设计目标：
 - 不改动既有 ``VectorStoreService.similarity_search``，作为新方法 ``hybrid_search`` 提供；
 - BM25 用中英文字符级 token（中文不依赖分词器），向量端用注入的 embed 函数；
 - 融合用 RRF（Reciprocal Rank Fusion），不需要归一化不同量纲的分数；
-- rerank 为可选注入点，调用方可接 CrossEncoder / LLM 打分。
+- rerank 为注入点，可接 CrossEncoder / LLM 打分；不注入时用内置的
+  :func:`lexical_rerank`（无模型、确定可复现），保证零 Key 环境也有重排能力。
 """
 
 import math
@@ -101,6 +102,57 @@ def rrf_fuse(
     return [representatives[key] for key in ordered]
 
 
+#: 词项覆盖率在前两项打分中的相对权重。覆盖率是主信号，短语与长度只做修正，
+#: 因此两项修正项的最大贡献（0.5 + 0.2）仍小于一次覆盖率跃迁。
+_PHRASE_BONUS = 0.5
+_LENGTH_PENALTY = 0.2
+#: 文档长度超过该 token 数才开始扣分，避免短文档因分母小而虚高。
+_LENGTH_PIVOT = 200
+
+
+def lexical_rerank(query: str, doc: Any) -> float:
+    """词项级重排序打分（零依赖、确定性），可直接作为 ``hybrid_search`` 的 rerank_fn。
+
+    RRF 只看排名、不看强度：查询词在文档里出现 1 次还是 20 次，对融合分的贡献相同，
+    于是"沾到一点边的长文档"和"整段讲这件事的短文档"在融合后可能相邻。这里补两个
+    排名看不到的信号：
+
+    1. **覆盖率**：查询去重 token 中命中文档的比例（主信号，权重 1.0）；
+    2. **短语命中**：查询整体作为子串出现则再加 0.5，区分"每个字都出现但语序散乱"
+       与"原样出现"；
+    3. **长度惩罚**：文档超过 200 token 后按对数扣分，最多扣 0.2，避免超长分块靠
+       词海战术霸榜。
+
+    Args:
+        query: 查询文本。
+        doc: 文档对象（LangChain Document / dict / 字符串）。
+
+    Returns:
+        ``[0, 1.5]`` 区间的分数，越大越相关。同分时由调用方的稳定排序保留 RRF 次序。
+    """
+    query_tokens = set(tokenize(query))
+    if not query_tokens:
+        return 0.0
+
+    content = _content_of(doc)
+    doc_tokens = tokenize(content)
+    if not doc_tokens:
+        return 0.0
+
+    doc_token_set = set(doc_tokens)
+    matched = sum(1 for token in query_tokens if token in doc_token_set)
+    score = matched / len(query_tokens)
+
+    # 短语命中：忽略空白后做子串比对，中文没有词界，直接比原文更可靠
+    compact_query = re.sub(r"\s+", "", str(query).lower())
+    if compact_query and compact_query in re.sub(r"\s+", "", content.lower()):
+        score += _PHRASE_BONUS
+
+    if len(doc_tokens) > _LENGTH_PIVOT:
+        score -= _LENGTH_PENALTY * min(1.0, math.log(len(doc_tokens) / _LENGTH_PIVOT, 2) / 4)
+    return score
+
+
 def hybrid_search(
     query: str,
     documents: Sequence[Any],
@@ -119,9 +171,12 @@ def hybrid_search(
         top_k: 返回条数。
         bm25_weight / vector_weight: 两路排名在 RRF 中的权重（通过重复排名体现）。
         rerank_fn: 可选重排序函数 ``(query, doc) -> score``；传入后按它降序重排。
+            不注入时可用内置的 :func:`lexical_rerank`（零依赖），也可接
+            CrossEncoder / LLM 打分。
 
     Returns:
-        ``(doc, score)`` 列表；未传 rerank_fn 时 score 为 RRF 融合分。
+        ``(doc, score)`` 列表；未传 rerank_fn 时 score 为 RRF 融合分，传入时为
+        rerank_fn 的原始分值。
     """
     if not documents:
         return []

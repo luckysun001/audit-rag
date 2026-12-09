@@ -25,9 +25,13 @@ class RAGQueryEngine:
         self,
         vector_store: Optional[VectorStoreService] = None,
         settings: Optional[Settings] = None,
+        rerank_fn: Optional[Any] = None,
     ):
         self.settings = settings or get_settings()
         self.vector_store = vector_store or VectorStoreService(self.settings)
+        #: 自定义重排函数 ``(query, doc) -> score``（如 CrossEncoder / LLM 打分）。
+        #: 不注入时由 ``VectorStoreService.hybrid_search`` 回落到内置词项重排。
+        self.rerank_fn = rerank_fn
         self._llm: Any = None
         self._initialize_llm()
 
@@ -94,11 +98,19 @@ class RAGQueryEngine:
         )
 
         # 1. 检索相关文档
-        sources = self.vector_store.similarity_search(
-            query=question,
-            collection_name=collection_name,
-            top_k=top_k,
-        )
+        if self.settings.retriever_type == "hybrid":
+            sources = self.vector_store.hybrid_search(
+                query=question,
+                collection_name=collection_name,
+                top_k=top_k,
+                rerank_fn=self.rerank_fn,
+            )
+        else:
+            sources = self.vector_store.similarity_search(
+                query=question,
+                collection_name=collection_name,
+                top_k=top_k,
+            )
 
         # 2. 构建上下文
         context = self._build_context(sources)
@@ -132,6 +144,9 @@ class RAGQueryEngine:
             metadata={
                 "collection_name": collection_name,
                 "source_count": len(sources),
+                "retriever_type": self.settings.retriever_type,
+                "rerank_enabled": self.settings.retriever_type == "hybrid"
+                and (self.rerank_fn is not None or self.settings.enable_rerank),
                 "mock_mode": self.is_mock_mode,
             },
             latency_ms=round(elapsed_ms, 2),

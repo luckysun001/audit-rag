@@ -4,6 +4,7 @@
 """
 
 import functools
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, cast
 
@@ -39,6 +40,16 @@ class EmbeddingService:
         # 持有 self，实例永远无法回收（ruff B019）。
         self.embed_text = functools.lru_cache(maxsize=4096)(self.embed_text)  # type: ignore[method-assign]
         self._initialize_model()
+
+    @property
+    def is_degraded(self) -> bool:
+        """是否退化为 mock 向量（无真实模型）。
+
+        mock 向量由 ``sha256`` 种子生成，与语义无关：两段意思完全不同的文本会得到
+        近乎正交的方向，两段同义文本也不会靠近。把它当作检索信号参与排序等于往
+        结果里掺随机噪声，因此混合检索在退化状态下应跳过向量路，只用 BM25。
+        """
+        return self._model is None
 
     def _initialize_model(self) -> None:
         """初始化 Embedding 模型"""
@@ -136,7 +147,29 @@ class VectorStoreService:
         self.settings = settings or get_settings()
         self._store: Any = None
         self._embedding = EmbeddingService(self.settings)
+        #: 按 (持久化路径, 集合名) 复用的 Chroma 客户端。每次检索都新建 ``Chroma``
+        #: 会重新打开持久化目录并重建集合元数据，长时间跑等于不停扫盘。
+        self._chroma_stores: Dict[tuple, Any] = {}
         self._initialize_store()
+
+    def _chroma_store(self, collection_name: str) -> Any:
+        """取（并缓存）指定集合的 Chroma 实例。
+
+        Raises:
+            ImportError: 未安装 langchain-community / chromadb。
+        """
+        cache_key = (str(self.settings.vector_store_path), collection_name)
+        store = self._chroma_stores.get(cache_key)
+        if store is None:
+            from langchain_community.vectorstores import Chroma
+
+            store = Chroma(
+                collection_name=collection_name,
+                embedding_function=cast(Any, self._embedding._model or self._embedding),
+                persist_directory=self.settings.vector_store_path,
+            )
+            self._chroma_stores[cache_key] = store
+        return store
 
     def _initialize_store(self) -> None:
         """初始化向量存储"""
@@ -175,19 +208,26 @@ class VectorStoreService:
             collection_name: 集合名称
 
         Returns:
-            文档 ID 列表
+            文档 ID 列表（每次调用唯一，重复上传不会覆盖已有文档）
         """
-        ids = [f"doc_{i}" for i in range(len(documents))]
+        # 用 uuid 前缀而非 ``doc_{i}``：Chroma 以 ID 为主键 upsert，固定下标会让
+        # 第二次上传覆盖第一次的同名文档（每次都是 doc_0 起），表现为"上传成功但
+        # 旧文档消失"。
+        batch = uuid.uuid4().hex[:12]
+        ids = [f"doc_{batch}_{i}" for i in range(len(documents))]
 
         if self._store_type == "chroma":
             try:
-                from langchain_community.vectorstores import Chroma
-
-                Chroma.from_documents(
-                    documents=documents,
-                    embedding=cast(Any, self._embedding._model or self._embedding),
-                    collection_name=collection_name,
-                    persist_directory=self.settings.vector_store_path,
+                store = self._chroma_store(collection_name)
+                store.add_texts(
+                    texts=[
+                        doc.page_content if hasattr(doc, "page_content") else str(doc)
+                        for doc in documents
+                    ],
+                    metadatas=[
+                        doc.metadata if hasattr(doc, "metadata") else {} for doc in documents
+                    ],
+                    ids=ids,
                 )
                 logger.info(
                     "documents_added_to_chroma",
@@ -226,13 +266,7 @@ class VectorStoreService:
 
         if self._store_type == "chroma":
             try:
-                from langchain_community.vectorstores import Chroma
-
-                store = Chroma(
-                    collection_name=collection_name,
-                    embedding_function=cast(Any, self._embedding._model or self._embedding),
-                    persist_directory=self.settings.vector_store_path,
-                )
+                store = self._chroma_store(collection_name)
                 results = store.similarity_search_with_score(query, k=top_k)
                 return [doc for doc, score in results]
             except Exception as e:
@@ -259,30 +293,34 @@ class VectorStoreService:
         embed_fn: Optional[Any] = None,
         rerank_fn: Optional[Any] = None,
     ) -> List[Any]:
-        """混合检索（BM25 + 向量 + RRF 融合 + 可选 rerank）。
+        """混合检索（BM25 + 向量 + RRF 融合 + 重排）。
 
         与 ``similarity_search`` 并行存在、互不影响。先从当前存储取回候选文档，
         再用 BM25/向量两路排序经 RRF 融合。向量端默认复用本服务的 EmbeddingService，
         也可通过 ``embed_fn`` 注入自定义嵌入函数；``rerank_fn(query, doc) -> float``
-        可接入 CrossEncoder / LLM 打分。
+        可接入 CrossEncoder / LLM 打分，不注入时按 ``ATRAG_RETRIEVER_ENABLE_RERANK``
+        决定是否使用内置的 :func:`lexical_rerank`。
+
+        Args:
+            query: 查询文本。
+            collection_name: 集合名称。
+            top_k: 返回条数；不传时用 ``retrieval_top_k``，并在启用重排时进一步
+                收到 ``rerank_top_n``（显式传 top_k 则完全尊重调用方）。
+            embed_fn: 自定义嵌入函数；不传且嵌入模型退化时跳过向量路。
+            rerank_fn: 自定义重排函数；不传时按配置回落到内置词项重排。
 
         Returns:
             按融合分降序的 Document 列表（与 ``similarity_search`` 返回类型一致）。
         """
-        from bank_audit_rag.core.hybrid_retrieval import hybrid_search
+        from bank_audit_rag.core.hybrid_retrieval import hybrid_search, lexical_rerank
 
+        explicit_top_k = top_k
         top_k = top_k or self.settings.retrieval_top_k
 
         # 取回候选集：内存存储直接取；Chroma 用较宽的 top_k 召回后重排
         if self._store_type == "chroma":
             try:
-                from langchain_community.vectorstores import Chroma
-
-                store = Chroma(
-                    collection_name=collection_name,
-                    embedding_function=cast(Any, self._embedding._model or self._embedding),
-                    persist_directory=self.settings.vector_store_path,
-                )
+                store = self._chroma_store(collection_name)
                 candidates = [
                     doc for doc, _ in store.similarity_search_with_score(query, k=top_k * 4)
                 ]
@@ -300,8 +338,14 @@ class VectorStoreService:
                 else []
             )
 
-        if embed_fn is None:
+        # 退化嵌入（无模型，hash 向量）与语义无关，参与 RRF 只会掺噪声
+        if embed_fn is None and not self._embedding.is_degraded:
             embed_fn = lambda text: self._embedding.embed_text(text)  # noqa: E731
+
+        if rerank_fn is None and self.settings.enable_rerank:
+            rerank_fn = lexical_rerank
+            if explicit_top_k is None and self.settings.rerank_top_n > 0:
+                top_k = min(top_k, self.settings.rerank_top_n)
 
         results = hybrid_search(
             query=query,
@@ -310,6 +354,11 @@ class VectorStoreService:
             top_k=top_k,
             rerank_fn=rerank_fn,
         )
+        # 阈值只在重排启用时生效：rerank 分是绝对量纲（0~1.5），可跨查询比较；
+        # 未重排时拿到的是 RRF 融合分，只反映名次，不可当相似度卡阈值。
+        threshold = self.settings.retrieval_score_threshold
+        if rerank_fn is not None and threshold > 0:
+            results = [(doc, score) for doc, score in results if score >= threshold]
         return [doc for doc, _ in results]
 
     def get_collection_stats(self, collection_name: str = "default") -> Dict[str, Any]:

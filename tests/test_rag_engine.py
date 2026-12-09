@@ -63,7 +63,8 @@ def test_index_documents():
     eng = RAGQueryEngine(settings=_mock_settings())
     docs = [Document(page_content="x", metadata={})]
     ids = eng.index_documents(docs, "idx")
-    assert ids == ["doc_0"]
+    assert len(ids) == 1
+    assert ids[0].startswith("doc_")  # 带唯一批次前缀，重复上传不覆盖
 
 
 def test_custom_prompt_variable_filtering():

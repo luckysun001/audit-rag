@@ -61,10 +61,24 @@ def test_vector_store_memory_add_and_stats():
         Document(page_content="合规检查反洗钱", metadata={"i": 1}),
     ]
     ids = vs.add_documents(docs, "col1")
-    assert ids == ["doc_0", "doc_1"]
+    assert len(ids) == 2
+    assert len(set(ids)) == 2  # 同一批次内 ID 唯一
     stats = vs.get_collection_stats("col1")
     assert stats["document_count"] == 2
     assert stats["store_type"] == "memory"
+
+
+def test_add_documents_ids_are_unique_across_calls():
+    """两次上传不能产生相同 ID。
+
+    Chroma 以 ID 为主键 upsert；ID 若沿用 ``doc_{i}``（每次从 0 起），第二次上传
+    会覆盖第一次的文档，表现为"上传成功但旧文档消失"。
+    """
+    vs = VectorStoreService(_memory_settings())
+    first = vs.add_documents([Document(page_content="第一批")], "col-uniq")
+    second = vs.add_documents([Document(page_content="第二批")], "col-uniq")
+    assert set(first).isdisjoint(second)
+    assert vs.get_collection_stats("col-uniq")["document_count"] == 2
 
 
 def test_vector_store_memory_similarity():

@@ -47,6 +47,19 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    """读取布尔型环境变量，接受 1/0/true/false/yes/no/on/off，其余回退默认值。"""
+    val = os.getenv(name)
+    if val is None:
+        return default
+    normalized = val.strip().lower()
+    if normalized in ("1", "true", "yes", "on"):
+        return True
+    if normalized in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
 @dataclass
 class Settings:
     """应用配置"""
@@ -106,10 +119,24 @@ class Settings:
     upload_dir: str = field(default_factory=lambda: os.getenv("ATRAG_UPLOAD_DIR", "./data/uploads"))
 
     # 检索配置
-    retrieval_top_k: int = field(default_factory=lambda: _env_int("ATRAG_RETRIEVER_TOP_K", 5))
-    retrieval_score_threshold: float = field(
-        default_factory=lambda: _env_float("ATRAG_RETRIEVER_SCORE_THRESHOLD", 0.5)
+    #: 检索策略：``hybrid`` = BM25 + 向量 + RRF + 重排；其他值 = 纯向量相似度检索。
+    #: 对应 .env.example 的 ``ATRAG_RETRIEVER_TYPE``——该键此前只在示例文件里存在，
+    #: 代码从未读取，配置写了也不生效。
+    retriever_type: str = field(
+        default_factory=lambda: os.getenv("ATRAG_RETRIEVER_TYPE", "hybrid").strip().lower()
     )
+    retrieval_top_k: int = field(default_factory=lambda: _env_int("ATRAG_RETRIEVER_TOP_K", 5))
+    #: 重排分下限，低于下限的结果被丢弃；0 表示不过滤。
+    #: 仅对 ``lexical_rerank`` 的绝对分值（0~1.5）有意义，RRF 融合分不可跨集合比较。
+    retrieval_score_threshold: float = field(
+        default_factory=lambda: _env_float("ATRAG_RETRIEVER_SCORE_THRESHOLD", 0.0)
+    )
+    #: 是否启用重排。未注入自定义 rerank_fn 时回落到内置词项重排。
+    enable_rerank: bool = field(
+        default_factory=lambda: _env_bool("ATRAG_RETRIEVER_ENABLE_RERANK", True)
+    )
+    #: 重排后保留条数上限（仅在调用方未显式指定 top_k 时生效）。
+    rerank_top_n: int = field(default_factory=lambda: _env_int("ATRAG_RETRIEVER_RERANK_TOP_N", 3))
 
     # 日志配置
     log_level: str = field(default_factory=lambda: os.getenv("ATRAG_LOG_LEVEL", "INFO"))

@@ -98,7 +98,7 @@ report = run_evaluation(query_fn=engine.query)
 
 ## 混合检索与重排序
 
-在原有向量检索之外，新增零依赖的混合检索（BM25 + 向量 + RRF 融合 + 可选 rerank），与 `similarity_search` 并存、互不影响：
+在原有向量检索之外，新增零依赖的混合检索（BM25 + 向量 + RRF 融合 + 重排），与 `similarity_search` 并存、互不影响：
 
 ```python
 from bank_audit_rag import VectorStoreService
@@ -106,16 +106,25 @@ from bank_audit_rag import VectorStoreService
 store = VectorStoreService()
 store.add_documents(docs, collection_name="audit")
 
-# 混合检索（默认复用 EmbeddingService 做向量端）
+# 混合检索：默认就走内置词项重排，向量端复用 EmbeddingService
 results = store.hybrid_search("贷款三查", collection_name="audit", top_k=5)
 
-# 自定义 rerank（可接 CrossEncoder / LLM 打分）
+# 换成自己的重排器（CrossEncoder / LLM 打分）
 results = store.hybrid_search(
     "贷款三查", collection_name="audit", rerank_fn=lambda q, doc: score(doc, q)
 )
 ```
 
-底层构件 `BM25Index` / `rrf_fuse` / `hybrid_search` 也可单独使用；向量端失败时自动降级为纯 BM25，不影响可用性。
+底层构件 `BM25Index` / `rrf_fuse` / `hybrid_search` / `lexical_rerank` 也可单独使用。
+
+**为什么默认要重排**：RRF 只看名次不看强度——查询词出现 1 次和 20 次对融合分的贡献一样，于是「沾一点边的长分块」和「整段讲这件事的短分块」在融合后排在一起。内置的 `lexical_rerank` 补三个名次看不到的信号：词项覆盖率（主权重）、查询整体是否原样出现（+0.5）、超长分块的对数长度惩罚（最多 −0.2）。它不含模型、不走网络，同一输入永远同一分数，因此可以在无 Key 环境里作为默认实现。
+
+**两个容易踩的坑**（已修）：
+
+- 无 API Key 时 EmbeddingService 会退化为 `sha256` 种子生成的 mock 向量，它与语义无关。把这种向量当成检索信号参与 RRF，等于往结果里掺随机噪声——因此退化状态下混合检索会跳过向量路，只用 BM25。
+- Chroma 以文档 ID 为主键 upsert。早先 ID 是每批从 `doc_0` 起的固定下标，第二次上传会覆盖第一次的文档（表现为「上传成功但旧文档消失」）；现在每次上传用独立的 uuid 前缀，并且 Chroma 客户端按 `(持久化路径, 集合名)` 缓存复用，不再每个请求重开一次库。
+
+检索行为由 `ATRAG_RETRIEVER_TYPE` / `ATRAG_RETRIEVER_ENABLE_RERANK` / `ATRAG_RETRIEVER_RERANK_TOP_N` / `ATRAG_RETRIEVER_SCORE_THRESHOLD` 控制，详见下方环境变量表。
 
 ---
 
@@ -125,12 +134,13 @@ results = store.hybrid_search(
 - 知识库增量更新：文档删除后向量库中对应向量的清理与索引重建
 - API 层扩充：认证鉴权、限流中间件（审计业务端点已在 `api/routes/` 实现，但缺少鉴权与限流）
 - 流式输出：`QueryRequest.stream` 为预留字段，传 `true` 会返回 400；`use_cache` / `chat_history` 同样未接线
-- 检索重排：`hybrid_search` 支持 `rerank_fn` 注入，但尚无默认实现
+- 神经重排：内置 `lexical_rerank` 是词项级的，跨语言 / 同义改写场景需要接 CrossEncoder 或 LLM 打分（`rerank_fn` 注入点已就绪）
 - Redis 缓存接入（依赖已声明，代码未使用）
 - 审计规则库：监管规则 YAML（条款、阈值、处罚依据）
 - 其他向量库后端（Milvus 等，`settings` 已预留 host/port 但未接线）
 - 前端界面：Streamlit 审计工作台
-- 测试覆盖：`tests/` 下 15 个测试模块、101 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试
+
+- 测试覆盖：`tests/` 下 17 个测试模块、142 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / rerank / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试
 
 ---
 
@@ -239,7 +249,11 @@ curl -s -H "Content-Type: application/json" \
 | `ATRAG_LLM_MODEL` | 生成模型 | `gpt-4` |
 | `ATRAG_EMBEDDING_MODEL` | Embedding 模型 | `text-embedding-ada-002` |
 | `ATRAG_DOCUMENT_CHUNK_SIZE` | 分块大小 | `1000` |
+| `ATRAG_RETRIEVER_TYPE` | 检索策略：`hybrid`（BM25+向量+RRF+重排）或 `vector`（纯向量） | `hybrid` |
 | `ATRAG_RETRIEVER_TOP_K` | 检索返回条数 | `5` |
+| `ATRAG_RETRIEVER_ENABLE_RERANK` | 是否启用重排（未注入自定义 `rerank_fn` 时用内置词项重排） | `true` |
+| `ATRAG_RETRIEVER_RERANK_TOP_N` | 重排后保留条数上限（调用方显式传 `top_k` 时不生效） | `3` |
+| `ATRAG_RETRIEVER_SCORE_THRESHOLD` | 重排分下限，低于该值的分块被丢弃；`0` 表示不过滤 | `0.0` |
 | `ATRAG_UPLOAD_DIR` | 上传文件落盘目录（每个上传单独子目录） | `./data/uploads` |
 
 ---
@@ -275,7 +289,7 @@ curl -s -H "Content-Type: application/json" \
 
 ## 🧪 测试与持续集成 (CI)
 
-仓库已补齐 `tests/` 下的 15 个测试模块、共 101 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试，整体行覆盖率约 87%。
+仓库已补齐 `tests/` 下的 17 个测试模块、共 142 项用例（settings / logger / vector_store / rag_engine / audit_prompts / audit_report / document_processor / hybrid_retrieval / rerank / eval / 四大审计服务 / API），RAG 引擎与四大服务均通过 `FakeRAGEngine` 注入实现免 Key 确定性测试，整体行覆盖率约 86%。
 
 所有改动都经过 GitHub Actions 自动验证（`.github/workflows/ci.yml`）：
 

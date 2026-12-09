@@ -35,7 +35,7 @@ from bank_audit_rag.core.document_processor import (
     DocumentProcessor,
     DocumentStore,
 )
-from bank_audit_rag.core.hybrid_retrieval import BM25Index, hybrid_search, rrf_fuse
+from bank_audit_rag.core.hybrid_retrieval import BM25Index, hybrid_search, lexical_rerank, rrf_fuse
 from bank_audit_rag.core.rag_engine import RAGQueryEngine
 from bank_audit_rag.core.risk_management import (
     CreditRiskAssessmentResult,
@@ -49,6 +49,7 @@ __all__ = [
     # Core - Hybrid Retrieval
     "BM25Index",
     "hybrid_search",
+    "lexical_rerank",
     "rrf_fuse",
     # Eval
     "EvalCase",
