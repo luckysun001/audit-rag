@@ -38,6 +38,22 @@ def test_embed_texts_batch_consistent():
     assert vecs[0] == vecs[1]
 
 
+def test_embedding_implements_langchain_interface():
+    """缺 embed_documents / embed_query 时 Chroma 会抛 AttributeError 并静默降级。
+
+    后果很隐蔽：无 Key 时上传"成功"但只进内存，重启后检索不到——默认配置
+    （chroma）下这条就是常走路径，所以两个接口方法必须在。
+    """
+    es = EmbeddingService(_memory_settings())
+
+    single = es.embed_query("贷款三查")
+    batch = es.embed_documents(["贷款三查"])
+    assert len(single) == 128
+    assert batch == [single]
+    # 必须是同一份确定性向量，否则入库与检索用的空间对不上
+    assert single == es.embed_texts(["贷款三查"])[0]
+
+
 def test_vector_store_memory_add_and_stats():
     vs = VectorStoreService(_memory_settings())
     docs = [

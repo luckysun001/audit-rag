@@ -71,6 +71,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         # 启动时初始化
         logger.info("starting_bank_audit_rag_service")
 
+        # 配置随应用实例走，路由通过 deps.get_app_settings 取回
+        app.state.settings = settings
+
         # 初始化核心服务
         app.state.document_processor = __import__("bank_audit_rag").DocumentProcessor(
             settings=settings
@@ -78,7 +81,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         app.state.vector_store_service = __import__("bank_audit_rag").VectorStoreService(
             settings=settings
         )
-        app.state.rag_engine = __import__("bank_audit_rag").RAGQueryEngine(settings=settings)
+        # 引擎必须复用上面这个向量库实例：内存后端把数据存在实例属性上，
+        # 引擎内部再 new 一个就是两份互不可见的存储——上传写进 A、查询读 B，
+        # 表现为"上传成功但永远检索不到"。chroma 后端下不会暴露，因此更容易漏掉。
+        app.state.rag_engine = __import__("bank_audit_rag").RAGQueryEngine(
+            vector_store=app.state.vector_store_service,
+            settings=settings,
+        )
 
         # 初始化审计专用服务
         app.state.credit_audit_service = CreditAuditService(app.state.rag_engine)

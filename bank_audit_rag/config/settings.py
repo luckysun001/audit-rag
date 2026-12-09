@@ -99,7 +99,11 @@ class Settings:
     chunk_overlap: int = field(
         default_factory=lambda: _env_int("ATRAG_DOCUMENT_CHUNK_OVERLAP", 200)
     )
-    max_file_size_mb: int = 50
+    #: 单文件大小上限（MB）。上传接口边写边判，超限立即中断并清理已写部分。
+    max_file_size_mb: int = field(default_factory=lambda: _env_int("ATRAG_MAX_FILE_SIZE_MB", 50))
+    #: 上传文件的落盘目录。文档处理器只接受路径，因此上传必须落盘才能解析；
+    #: 相对路径按进程工作目录解析，部署时可挂到持久卷上。
+    upload_dir: str = field(default_factory=lambda: os.getenv("ATRAG_UPLOAD_DIR", "./data/uploads"))
 
     # 检索配置
     retrieval_top_k: int = field(default_factory=lambda: _env_int("ATRAG_RETRIEVER_TOP_K", 5))

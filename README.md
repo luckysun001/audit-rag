@@ -52,7 +52,13 @@
 - **配置中心**（`config/settings.py`）：dataclass + `.env` 自动加载（无 `python-dotenv` 时内置简易解析），
   覆盖 LLM / Embedding / 向量库 / 分块 / 检索 / 日志 / API 七组参数，单例 `get_settings()`
 - **结构化日志**（`utils/logger.py`）：`StructuredFormatter`、`Timer`、`LoggingContext`、`RequestLogger`
-- **FastAPI 入口**（`api/__init__.py`）：应用工厂 + CORS + `/health` + 信贷/合规/风险/报告/查询等审计业务端点，依赖缺失时优雅降级为 mock 模式
+- **FastAPI 入口**（`api/__init__.py`）：应用工厂 + CORS + 请求日志 + 统一异常处理，
+  业务端点按域拆在 `api/routes/`（`schemas.py` 放请求/响应模型，`deps.py` 做依赖注入），
+  依赖缺失时优雅降级为 mock 模式
+- **真实主链路**：`POST /api/v1/query` 走「检索 → 上下文 → 生成」，
+  `POST /api/v1/documents/upload` 走「落盘 → 解析分块 → 写入向量库」；
+  两者共用 lifespan 注入的同一个 `RAGQueryEngine` / `VectorStoreService` 实例。
+  响应里的 `mock_mode` 标明结果是否来自降级模式——mock 回答不是审计结论
 
 ## RAG 评估（离线，无需 API Key）
 
@@ -115,7 +121,9 @@ results = store.hybrid_search(
 
 - OCR：扫描件 / 图片型 PDF 的文字识别
 - 知识库增量更新：文档删除后向量库中对应向量的清理与索引重建
-- API 层扩充：认证鉴权、限流中间件（审计业务端点已在 `api/__init__.py` 实现，但缺少鉴权与限流）
+- API 层扩充：认证鉴权、限流中间件（审计业务端点已在 `api/routes/` 实现，但缺少鉴权与限流）
+- 流式输出：`QueryRequest.stream` 为预留字段，传 `true` 会返回 400；`use_cache` / `chat_history` 同样未接线
+- 检索重排：`hybrid_search` 支持 `rerank_fn` 注入，但尚无默认实现
 - Redis 缓存接入（依赖已声明，代码未使用）
 - 审计规则库：监管规则 YAML（条款、阈值、处罚依据）
 - 其他向量库后端（Milvus 等，`settings` 已预留 host/port 但未接线）
@@ -147,8 +155,18 @@ audit-rag/
 │   │   ├── risk_management.py  # 风险评估
 │   │   └── audit_report.py     # 报告生成
 │   ├── api/
-│   │   ├── __init__.py         # FastAPI 入口（应用工厂 + 审计业务端点）
-│   │   └── main.py             # 极简入口（/health、/api/v1/stats）
+│   │   ├── __init__.py         # 应用工厂（lifespan / CORS / 中间件 / 路由装配）
+│   │   ├── schemas.py          # 请求 / 响应模型
+│   │   ├── deps.py             # 依赖注入（从 app.state 取服务实例）
+│   │   ├── main.py             # 启动入口（转出口，与 api:app 是同一对象）
+│   │   └── routes/             # 按业务域拆分的路由
+│   │       ├── system.py       # /health、/api/v1/stats
+│   │       ├── credit.py       # 贷款三查、合同合规
+│   │       ├── compliance.py   # 监管合规、反洗钱
+│   │       ├── risk.py         # 信用风险评估
+│   │       ├── report.py       # 报告生成 / Markdown 导出
+│   │       ├── documents.py    # 文档上传（落盘 + 解析 + 入库）
+│   │       └── query.py        # 通用 RAG 查询
 │   └── utils/
 │       └── logger.py           # 结构化日志工具
 │
@@ -158,7 +176,9 @@ audit-rag/
 │   └── 02_compliance_and_risk_demo.py
 └── tests/
     ├── __init__.py
-    ├── conftest.py                 # FakeRAGEngine 等测试夹具
+    ├── conftest.py                 # FakeRAGEngine / isolated_app 等测试夹具
+    ├── test_api.py                 # 端点冒烟（TestClient）
+    ├── test_api_pipeline.py        # 主链路：上传 → 入库 → 检索 → 回答
     ├── test_settings.py            # 配置中心单例与类型转换
     ├── test_logger.py              # 结构化日志工具
     ├── test_vector_store.py        # Embedding 服务与内存向量库
@@ -168,7 +188,6 @@ audit-rag/
     ├── test_compliance_audit.py    # 监管合规 / 反洗钱
     ├── test_risk_management.py     # 信用风险评估
     ├── test_audit_report.py        # 审计报告生成与导出
-    ├── test_api.py                 # FastAPI 端点（TestClient）
     └── test_document_processor.py  # 文档处理（原有）
 ```
 
@@ -185,6 +204,25 @@ python examples/01_credit_audit_demo.py
 
 不配置 API Key 也可以直接运行示例：引擎会输出 mock 回答，便于先跑通链路再接真实模型。
 
+### 跑通「上传 → 检索」链路
+
+```bash
+uvicorn bank_audit_rag.api:app --port 8080
+
+# 上传（支持 txt/md/csv/json/html/pdf/doc/docx）
+curl -s -F "file=@制度.txt" -F "document_type=监管制度" -F "collection_name=audit" \
+  http://localhost:8080/api/v1/documents/upload
+# -> {"success":true,"document_id":"doc_...","chunk_count":3,...}
+
+# 查询同一集合
+curl -s -H "Content-Type: application/json" \
+  -d '{"question":"授信额度上限","collection_name":"audit","k":3}' \
+  http://localhost:8080/api/v1/query
+```
+
+响应中的 `mock_mode: true` 表示当前是降级回答（未配 Key），不能当作审计结论；
+`sources` 里每条都带 `metadata.filename` 与分块信息，便于回溯到原始文档。
+
 > **依赖锁定**：本项目是带 API 与 Docker 镜像的应用型项目，因此**提交 `poetry.lock`**
 > （库项目才应忽略它）。lock 由 Poetry 2.x 生成（`lock-version 2.1`），
 > 若改动 `pyproject.toml` 的依赖约束，请一并执行 `poetry lock` 并提交新的 lock，
@@ -200,6 +238,7 @@ python examples/01_credit_audit_demo.py
 | `ATRAG_EMBEDDING_MODEL` | Embedding 模型 | `text-embedding-ada-002` |
 | `ATRAG_DOCUMENT_CHUNK_SIZE` | 分块大小 | `1000` |
 | `ATRAG_RETRIEVER_TOP_K` | 检索返回条数 | `5` |
+| `ATRAG_UPLOAD_DIR` | 上传文件落盘目录（每个上传单独子目录） | `./data/uploads` |
 
 ---
 

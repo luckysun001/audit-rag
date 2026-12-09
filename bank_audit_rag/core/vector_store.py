@@ -97,6 +97,20 @@ class EmbeddingService:
             self._embed_texts_cache[cache_key] = result
         return cast(List[List[float]], result)
 
+    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+        """LangChain ``Embeddings`` 接口兼容方法。
+
+        ``add_documents`` 走 Chroma 时把本服务当作 embedding_function 传入；
+        缺这个方法会抛 ``AttributeError: 'EmbeddingService' object has no attribute
+        'embed_documents'``，被降级分支吞掉后表现为"未配置 Key 时上传只进内存、
+        重启即丢"——默认配置（chroma）下这条路径其实就是常走路径。
+        """
+        return self.embed_texts(texts)
+
+    def embed_query(self, text: str) -> List[float]:
+        """LangChain ``Embeddings`` 接口兼容方法（检索侧）。"""
+        return self.embed_text(text)
+
     def _mock_embed(self, text: str) -> List[float]:
         """Mock embedding for fallback mode (deterministic 128-dim)."""
         import hashlib

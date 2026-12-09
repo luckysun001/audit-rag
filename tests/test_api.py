@@ -48,15 +48,21 @@ def test_loan_review_endpoint():
     assert body["customer_name"] == "测试客户"
 
 
-def test_query_endpoint_echoes_question():
-    with TestClient(app) as client:
+def test_query_endpoint_answers_without_api_key(isolated_app):
+    """查询端点在无 Key 时也必须给出回答；链路细节见 test_api_pipeline.py。
+
+    这里用 isolated_app（内存向量库）而不是模块级 app：后者是 chroma 后端，
+    构造客户端会在工作区创建 data/chroma，测试不该留下这种副作用。
+    """
+    with TestClient(isolated_app) as client:
         resp = client.post(
             "/api/v1/query",
             json={"question": "信贷三查包括哪些环节？"},
         )
     assert resp.status_code == 200
     body = resp.json()
-    assert "信贷三查包括哪些环节？" in body["question"]
+    assert body["question"] == "信贷三查包括哪些环节？"
+    assert body["mock_mode"] is True
 
 
 def test_report_generate_endpoint():

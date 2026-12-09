@@ -13,11 +13,14 @@ class QueryRequest(BaseModel):
     """查询请求"""
 
     question: str = Field(..., description="问题")
-    collection_name: Optional[str] = Field(None, description="集合名称")
-    k: Optional[int] = Field(None, description="返回结果数量")
-    stream: bool = Field(False, description="是否流式输出")
-    use_cache: bool = Field(True, description="是否使用缓存")
-    chat_history: Optional[List[Dict[str, str]]] = Field(None, description="对话历史")
+    collection_name: Optional[str] = Field(None, description="集合名称，默认 default")
+    k: Optional[int] = Field(None, description="返回结果数量，默认取 settings.retrieval_top_k")
+    # 下面三个是预留字段：说明写清楚，避免客户端以为配置了就生效
+    stream: bool = Field(False, description="流式输出（预留；传 true 会返回 400）")
+    use_cache: bool = Field(True, description="使用缓存（预留；当前未实现，不影响结果）")
+    chat_history: Optional[List[Dict[str, str]]] = Field(
+        None, description="对话历史（预留；当前未使用）"
+    )
 
 
 class LoanReviewRequest(BaseModel):

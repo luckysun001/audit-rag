@@ -64,3 +64,23 @@ def _isolate_env(monkeypatch):
     reset_settings()
     yield
     reset_settings()
+
+
+@pytest.fixture
+def isolated_app(tmp_path):
+    """内存向量库 + mock LLM/Embedding 的应用实例。
+
+    模块级的 ``bank_audit_rag.api.app`` 用的是默认配置（chroma 后端、openai 客户端），
+    测真实检索链路会在工作区留下 ``data/chroma`` 目录，且行为受机器上是否装了
+    chromadb 影响。这里显式走内存后端，断言才可复现。
+    """
+    from bank_audit_rag.api import create_app
+    from bank_audit_rag.config.settings import Settings
+
+    settings = Settings(
+        llm_provider="mock",
+        embedding_provider="mock",
+        vector_store_type="memory",
+        upload_dir=str(tmp_path / "uploads"),
+    )
+    return create_app(settings)
