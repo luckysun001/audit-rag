@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from bank_audit_rag.core.audit_prompts import BankAuditPrompts
 from bank_audit_rag.core.rag_engine import RAGQueryEngine
 from bank_audit_rag.utils.logger import get_logger
+from bank_audit_rag.utils.text import strip_list_prefix
 
 logger = get_logger(__name__)
 
@@ -322,7 +323,7 @@ class RiskManagementService:
 
             # 列表项直接作为建议，且不会被上方的标题关键词误吞
             if line.startswith(("- ", "• ", "* ", "1.", "2.", "3.", "4.", "5.")):
-                cleaned = line.lstrip("- •*12345. ").strip()
+                cleaned = strip_list_prefix(line)
                 if cleaned and len(cleaned) > 3:
                     suggestions.append(cleaned)
                 continue

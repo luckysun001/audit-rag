@@ -35,6 +35,9 @@ class EmbeddingService:
         self.settings = settings or get_settings()
         self._model = None
         self._embed_texts_cache: Dict[tuple, List[List[float]]] = {}
+        # 每个实例独立缓存。把 lru_cache 直接装饰在实例方法上会让类级缓存
+        # 持有 self，实例永远无法回收（ruff B019）。
+        self.embed_text = functools.lru_cache(maxsize=4096)(self.embed_text)
         self._initialize_model()
 
     def _initialize_model(self) -> None:
@@ -64,7 +67,6 @@ class EmbeddingService:
             logger.warning(f"Failed to initialize embedding model: {e}")
             self._model = None
 
-    @functools.lru_cache(maxsize=4096)
     def embed_text(self, text: str) -> List[float]:
         """生成文本的 Embedding 向量（结果按文本缓存，避免重复计算/重复调用 API）"""
         if self._model is not None:

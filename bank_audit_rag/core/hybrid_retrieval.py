@@ -76,7 +76,7 @@ class BM25Index:
 def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
     if not a or not b or len(a) != len(b):
         return 0.0
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
     return dot / (na * nb) if na and nb else 0.0
@@ -131,7 +131,9 @@ def hybrid_search(
     bm25_scores = bm25.scores(query)
     bm25_ordered = [
         doc
-        for _, doc in sorted(zip(bm25_scores, documents), key=lambda pair: pair[0], reverse=True)
+        for _, doc in sorted(
+            zip(bm25_scores, documents, strict=True), key=lambda pair: pair[0], reverse=True
+        )
     ]
 
     rankings: List[List[Any]] = []
@@ -146,7 +148,7 @@ def hybrid_search(
             vec_ordered = [
                 doc
                 for _, doc in sorted(
-                    zip(vec_scores, documents), key=lambda pair: pair[0], reverse=True
+                    zip(vec_scores, documents, strict=True), key=lambda pair: pair[0], reverse=True
                 )
             ]
             vec_repeats = max(1, int(round(vector_weight)))

@@ -264,7 +264,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
         except Exception as e:
             logger.error("loan_review_check_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=f"贷款三查核查失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"贷款三查核查失败: {str(e)}") from e
 
     @app.post(
         "/api/v1/credit/contract-compliance",
@@ -287,7 +287,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
         except Exception as e:
             logger.error("contract_compliance_check_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=f"合同合规检查失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"合同合规检查失败: {str(e)}") from e
 
     # ========================================================================
     # 合规审计接口
@@ -313,7 +313,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
         except Exception as e:
             logger.error("regulatory_compliance_check_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=f"监管合规检查失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"监管合规检查失败: {str(e)}") from e
 
     @app.post(
         "/api/v1/compliance/aml",
@@ -336,7 +336,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
         except Exception as e:
             logger.error("aml_compliance_check_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=f"反洗钱合规检查失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"反洗钱合规检查失败: {str(e)}") from e
 
     # ========================================================================
     # 风险管理接口
@@ -364,7 +364,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
         except Exception as e:
             logger.error("credit_risk_assessment_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=f"信用风险评估失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"信用风险评估失败: {str(e)}") from e
 
     # ========================================================================
     # 审计报告接口
@@ -392,7 +392,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
         except Exception as e:
             logger.error("generate_audit_report_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=f"审计报告生成失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"审计报告生成失败: {str(e)}") from e
 
     @app.post(
         "/api/v1/report/export-markdown",
@@ -411,7 +411,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             }
         except Exception as e:
             logger.error("export_report_markdown_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=f"导出 Markdown 失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"导出 Markdown 失败: {str(e)}") from e
 
     # ========================================================================
     # 文档管理接口
@@ -440,7 +440,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
         except Exception as e:
             logger.error("document_upload_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=f"文档上传失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"文档上传失败: {str(e)}") from e
 
     # ========================================================================
     # 通用查询接口
@@ -467,7 +467,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
         except Exception as e:
             logger.error("query_failed", error=str(e))
-            raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}") from e
 
     # 错误处理器
     @app.exception_handler(HTTPException)

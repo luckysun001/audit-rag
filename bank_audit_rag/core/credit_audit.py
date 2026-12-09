@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from bank_audit_rag.core.audit_prompts import BankAuditPrompts
 from bank_audit_rag.core.rag_engine import RAGQueryEngine
 from bank_audit_rag.utils.logger import get_logger
+from bank_audit_rag.utils.text import strip_list_prefix
 
 logger = get_logger(__name__)
 
@@ -463,7 +464,7 @@ class CreditAuditService:
             if suggestion_section and line:
                 # 检查是否是列表项
                 if line.startswith(("- ", "• ", "* ", "1.", "2.", "3.", "4.", "5.")):
-                    suggestions.append(line.lstrip("- •*12345. ").strip())
+                    suggestions.append(strip_list_prefix(line))
                 elif line and len(line) > 10:
                     suggestions.append(line)
 

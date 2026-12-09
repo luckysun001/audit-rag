@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 from bank_audit_rag.core.audit_prompts import BankAuditPrompts
 from bank_audit_rag.core.rag_engine import RAGQueryEngine
 from bank_audit_rag.utils.logger import get_logger
+from bank_audit_rag.utils.text import strip_list_prefix
 
 logger = get_logger(__name__)
 
@@ -350,7 +351,7 @@ class AuditReportService:
 
                 current_finding = AuditFinding(
                     finding_id=f"FND-{uuid.uuid4().hex[:6].upper()}",
-                    title=line.lstrip("- •*1234567890. ").strip(),
+                    title=strip_list_prefix(line),
                     description="",
                 )
             elif current_finding and line:
@@ -416,7 +417,7 @@ class AuditReportService:
             line = line.strip()
             if line:
                 if line.startswith(("- ", "• ", "* ", "1.", "2.", "3.", "4.", "5.")):
-                    cleaned = line.lstrip("- •*12345. ").strip()
+                    cleaned = strip_list_prefix(line)
                     if cleaned:
                         report.suggestions.append(cleaned)
                 elif not line.startswith("【") and not line.startswith("(") and len(line) > 5:
